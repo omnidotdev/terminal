@@ -89,10 +89,10 @@ jobs:
         include:
           - name: macOS x86_64
             target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-latest
           - name: macOS aarch64
             target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
           - name: Linux x86_64
             target: x86_64-unknown-linux-gnu
             # Pinned to the oldest supported LTS, so the binaries run on the
@@ -137,6 +137,11 @@ jobs:
       # macOS
       - name: Build
         if: startsWith(matrix.target, 'x86_64-apple-darwin') || startsWith(matrix.target, 'aarch64-apple-darwin')
+        # Both Mac targets build on the Apple Silicon runner (x86_64 cross-compiles
+        # with the same SDK); the deployment target pins the oldest macOS the
+        # binary runs on, so it does not drift with the runner image
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'x86_64-apple-darwin' && '10.15' || '11.0' }}
         run: cargo build --release -p omni-terminal --target ${{ matrix.target }}
       - name: Upload macOS binary
         if: startsWith(matrix.target, 'x86_64-apple-darwin') || startsWith(matrix.target, 'aarch64-apple-darwin')
@@ -216,7 +221,7 @@ jobs:
     name: Package macOS universal binary
     needs: [release, build]
     if: needs.release.outputs.published == 'true' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

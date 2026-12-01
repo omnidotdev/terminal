@@ -214,6 +214,13 @@ impl Screen<'_> {
             split_color: config.colors.split,
             title: config.title.clone(),
             keyboard: config.keyboard,
+            // An opened URL already picks the program, so the launch command
+            // only applies to a plain first window
+            launch_command: if open_url.is_none() {
+                config.launch_command.clone()
+            } else {
+                None
+            },
         };
 
         let rich_text_id = sugarloaf.create_rich_text();

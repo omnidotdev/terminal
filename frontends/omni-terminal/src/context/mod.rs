@@ -111,6 +111,9 @@ impl<T: EventListener> Context<T> {
 #[derive(Clone, Default)]
 pub struct ContextManagerConfig {
     pub shell: Shell,
+    /// One-time command for the first context only (the `-e` flag), spawned
+    /// instead of `shell`; cleared once that context exists
+    pub launch_command: Option<Shell>,
     #[cfg(not(target_os = "windows"))]
     pub use_fork: bool,
     pub working_dir: Option<String>,
@@ -228,27 +231,28 @@ impl<T: EventListener + Clone + std::marker::Send + 'static> ContextManager<T> {
         terminal.blinking_cursor = cursor_state.1;
         let terminal: Arc<FairMutex<Crosswords<T>>> = Arc::new(FairMutex::new(terminal));
 
+        // A launch command always spawns, since fork mode cannot pass arguments
+        let shell = config.launch_command.as_ref().unwrap_or(&config.shell);
+
         let pty;
         #[cfg(not(target_os = "windows"))]
         {
-            if config.use_fork {
+            if config.use_fork && config.launch_command.is_none() {
                 tracing::info!("terminal -> teletypewriter: create_pty_with_fork");
-                pty = match create_pty_with_fork(
-                    &Cow::Borrowed(&config.shell.program),
-                    cols,
-                    rows,
-                ) {
-                    Ok(created_pty) => created_pty,
-                    Err(err) => {
-                        tracing::error!("{err:?}");
-                        return Err(Box::new(err));
+                pty =
+                    match create_pty_with_fork(&Cow::Borrowed(&shell.program), cols, rows)
+                    {
+                        Ok(created_pty) => created_pty,
+                        Err(err) => {
+                            tracing::error!("{err:?}");
+                            return Err(Box::new(err));
+                        }
                     }
-                }
             } else {
                 tracing::info!("terminal -> teletypewriter: create_pty_with_spawn");
                 pty = match create_pty_with_spawn(
-                    &Cow::Borrowed(&config.shell.program),
-                    config.shell.args.clone(),
+                    &Cow::Borrowed(&shell.program),
+                    shell.args.clone(),
                     &config.working_dir,
                     cols,
                     rows,
@@ -270,8 +274,8 @@ impl<T: EventListener + Clone + std::marker::Send + 'static> ContextManager<T> {
         #[cfg(target_os = "windows")]
         {
             pty = match create_pty(
-                &Cow::Borrowed(&config.shell.program),
-                config.shell.args.clone(),
+                &Cow::Borrowed(&shell.program),
+                shell.args.clone(),
                 &config.working_dir,
                 cols,
                 rows,
@@ -324,7 +328,7 @@ impl<T: EventListener + Clone + std::marker::Send + 'static> ContextManager<T> {
         window_id: WindowId,
         route_id: usize,
         rich_text_id: usize,
-        ctx_config: ContextManagerConfig,
+        mut ctx_config: ContextManagerConfig,
         size: ContextDimension,
         margin: Delta<f32>,
         sugarloaf_errors: Option<SugarloafErrors>,
@@ -360,6 +364,8 @@ impl<T: EventListener + Clone + std::marker::Send + 'static> ContextManager<T> {
                 )
             }
         };
+        // The launch command belongs to this first context only
+        ctx_config.launch_command = None;
 
         let titles = ContextManagerTitles::new(0, String::from("tab"), None);
 
@@ -1022,6 +1028,7 @@ impl<T: EventListener + Clone + std::marker::Send + 'static> ContextManager<T> {
             split_color: config.colors.split,
             title: config.title,
             keyboard: config.keyboard,
+            launch_command: None,
         };
 
         let current = self.current();

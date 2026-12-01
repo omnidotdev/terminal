@@ -200,9 +200,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("unable to configure the logger: {e:?}");
         }
 
+        // The command runs once, in the first tab; `config.shell` stays the
+        // user's shell so later tabs and splits open a normal prompt
         if let Some(command) = args.window_options.terminal_options.command() {
-            config.shell = command;
-            config.use_fork = false;
+            config.launch_command = Some(command);
         }
 
         if let Some(working_dir_cli) = args.window_options.terminal_options.working_dir {

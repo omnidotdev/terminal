@@ -91,10 +91,16 @@ jobs:
             os: macos-14
           - name: Linux x86_64
             target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            # Pinned: ubuntu-latest moved to 26.04, where the arm64 multiarch
+            # install fails (packages get downgraded) and binaries would need
+            # a newer glibc than most users have
+            os: ubuntu-24.04
           - name: Linux aarch64
             target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
+            # Pinned: ubuntu-latest moved to 26.04, where the arm64 multiarch
+            # install fails (packages get downgraded) and binaries would need
+            # a newer glibc than most users have
+            os: ubuntu-24.04
           - name: Windows x86_64
             target: x86_64-pc-windows-msvc
             os: windows-latest

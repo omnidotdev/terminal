@@ -94,6 +94,10 @@ pub struct Config {
     pub platform: Platform,
     #[serde(default = "default_use_fork", rename = "use-fork")]
     pub use_fork: bool,
+    /// Command passed on the command line (`-e`). It runs in the first tab of
+    /// the first window only; new tabs, splits, and windows open the shell
+    #[serde(skip)]
+    pub launch_command: Option<Shell>,
     #[serde(default = "Keyboard::default")]
     pub keyboard: Keyboard,
     #[serde(default = "Title::default")]
@@ -623,6 +627,7 @@ impl Default for Config {
             platform: Platform::default(),
             theme: String::default(),
             use_fork: default_use_fork(),
+            launch_command: None,
             window: Window::default(),
             working_dir: default_working_dir(),
             ignore_selection_fg_color: false,

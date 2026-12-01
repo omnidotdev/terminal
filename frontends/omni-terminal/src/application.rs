@@ -205,6 +205,8 @@ impl ApplicationHandler<EventPayload> for Application<'_> {
             None,
             self.app_id.as_deref(),
         );
+        // The launch command ran in this first window; later windows open the shell
+        self.config.launch_command = None;
 
         // Schedule title updates every 2s
         let timer_id = TimerId::new(Topic::UpdateTitles, 0);

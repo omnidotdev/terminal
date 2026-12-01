@@ -7,7 +7,7 @@
     "check": "biome check --diagnostic-level=error scripts",
     "lint": "biome lint --write scripts",
     "format": "biome format --write scripts",
-    "version": "changeset version && bun scripts/syncVersion.ts",
+    "version": "changeset version && bun scripts/syncVersion.ts && cargo update --workspace",
     "release": "bun run --cwd frontends/wasm build && NPM_CONFIG_PROVENANCE=true changeset publish",
     "prepare": "husky"
   },

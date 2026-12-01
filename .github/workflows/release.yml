@@ -53,7 +53,10 @@ jobs:
         id: changesets
         uses: changesets/action@v1
         with:
-          version: bun run version && cargo update --workspace && git add Cargo.toml Cargo.lock
+          # The action runs this without a shell, so `&&` chains here are passed to
+          # the script as arguments and never run; the full chain (including the
+          # Cargo.lock sync) lives in package.json's version script
+          version: bun run version
           publish: bun release
           title: "chore(release): version packages"
           commit: "chore(release): version packages"

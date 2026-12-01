@@ -1,5 +1,11 @@
 # Omni Terminal
 
+## 0.4.6
+
+### Patch Changes
+
+- [#87](https://github.com/omnidotdev/terminal/pull/87) [`1ccd692`](https://github.com/omnidotdev/terminal/commit/1ccd6920af5a270334f763afd69057e0ba025b05) Thanks [@coopbri](https://github.com/coopbri)! - Fix new tabs re-running the command a window was launched with. Starting Omni Terminal with `-e <command>` replaced the configured shell for the whole process, so every new tab, split, and window ran that command again instead of opening a shell prompt. The command now runs once, in the first tab of the first window, and everything opened after it starts your configured shell.
+
 ## 0.4.5
 
 ### Patch Changes

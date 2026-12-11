@@ -8,7 +8,7 @@ on:
 
 jobs:
   cla:
-    uses: omnidotdev/.github/.github/workflows/cla.yml@master
+    uses: omnidotdev/.github/.github/workflows/cla.yml@dadc891396b1f4f40d40b4a2ebe6f332dc65d3a2 # master
     permissions:
       actions: read
       contents: write

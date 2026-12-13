@@ -20,8 +20,29 @@ jobs:
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       version: ${{ steps.version.outputs.version }}
+    env:
+      # Published by infra (Omni Release App, src/lib/infra/ciGitHubApps.ts)
+      RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
     steps:
+      # An App token rather than the default Actions token, so the version pull
+      # request's checks run: pull request workflows the Actions token triggers
+      # wait for a manual approval. Falls back to the Actions token without the
+      # App secrets. Inline rather than the shared release workflow in
+      # omnidotdev/.github: this job also sets up the Rust and wasm toolchains
+      # the publish script builds with, and later jobs build binaries from its
+      # outputs
+      - name: Mint a release token
+        id: release-token
+        if: env.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.release-token.outputs.token || secrets.GITHUB_TOKEN }}
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
@@ -65,7 +86,7 @@ jobs:
           title: "chore(release): version packages"
           commit: "chore(release): version packages"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.release-token.outputs.token || secrets.GITHUB_TOKEN }}
           # Changesets prefers OIDC trusted publishing when NPM_TOKEN is absent
           # from the env; npm now rejects that path, so expose the token here to
           # force token auth (the account is tfa auth-only, so writes need no OTP)

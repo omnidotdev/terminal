@@ -59,7 +59,7 @@ thiserror = "2.0.18"
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 librashader = { version = "0.10.1", default-features = false, features = ["runtime-wgpu", "stable", "presets"] }
 font-kit = "0.14.3"
-walkdir = "2.5.0"
+walkdir = "3.0.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = "1.10.0"

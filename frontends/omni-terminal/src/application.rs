@@ -443,6 +443,9 @@ impl ApplicationHandler<EventPayload> for Application<'_> {
                     } else {
                         route.clear_errors();
                     }
+
+                    // An idle terminal would keep showing the old settings
+                    route.request_redraw();
                 }
             }
             TerminalEventType::Terminal(TerminalEvent::Exit) => {

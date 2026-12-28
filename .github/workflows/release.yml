@@ -81,10 +81,12 @@ jobs:
           # The action runs this without a shell, so `&&` chains here are passed to
           # the script as arguments and never run; the full chain (including the
           # Cargo.lock sync) lives in package.json's version script
-          version: bun run version
-          publish: bun release
-          title: "chore(release): version packages"
-          commit: "chore(release): version packages"
+          # The action ignores GITHUB_TOKEN from the env
+          github-token: ${{ steps.release-token.outputs.token || secrets.GITHUB_TOKEN }}
+          version-script: bun run version
+          publish-script: bun release
+          pr-title: "chore(release): version packages"
+          commit-message: "chore(release): version packages"
         env:
           GITHUB_TOKEN: ${{ steps.release-token.outputs.token || secrets.GITHUB_TOKEN }}
           # Changesets prefers OIDC trusted publishing when NPM_TOKEN is absent

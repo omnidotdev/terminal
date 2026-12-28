@@ -41,6 +41,7 @@ layout(set = 0, binding = 4) uniform sampler2D GlowSmall;
 
 const float TAU = 6.2831853;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+// Clicks follow the same bend, see crt_scene_position in filters/mod.rs
 const vec2 CURVE = vec2(0.030, 0.050);
 const float OVERSCAN = 1.008;
 const vec3 GLASS = vec3(0.0055, 0.0085, 0.0105);

@@ -352,6 +352,19 @@ impl Sugarloaf<'_> {
         self.state.clean_screen();
     }
 
+    /// Where the terminal drew what the window shows at `x`, `y`, in physical
+    /// pixels. They only differ while a filter bends the picture.
+    #[cfg(desktop_platform)]
+    #[inline]
+    pub fn scene_position(&self, x: f64, y: f64) -> (f64, f64) {
+        let Some(brush) = &self.filters_brush else {
+            return (x, y);
+        };
+        let size = self.window_size();
+        let (x, y) = brush.scene_position(x as f32, y as f32, size.width, size.height);
+        (x.into(), y.into())
+    }
+
     #[inline]
     pub fn window_size(&self) -> SugarloafWindowSize {
         self.ctx.size

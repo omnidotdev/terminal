@@ -101,6 +101,11 @@ const FUBAXVR: &[File] = &[
     ("VR_nose.slang", resource!("./fubax_vr/VR_nose.slang")),
 ];
 
+/// Whether a filter name from the config is the built-in curved CRT.
+pub fn is_crt(filter: &str) -> bool {
+    filter.eq_ignore_ascii_case("newpixiecrt")
+}
+
 /// Load the built-in filter with this name, or `None` if there is no such filter.
 pub fn load(name: &str) -> Option<Result<ShaderPresetPack, LoadError>> {
     match name {

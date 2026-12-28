@@ -16,6 +16,20 @@ pub type Filter = String;
 /// that declare a parameter with this name.
 const DISPLAY_SCALE_PARAMETER: &str = "omni_display_scale";
 
+/// How `newpixiecrt` bends the picture, kept in step with `newpixie-crt.slang`.
+const CRT_OVERSCAN: f32 = 1.008;
+const CRT_CURVE: [f32; 2] = [0.030, 0.050];
+
+/// Where the terminal drew what the CRT filter shows at `x`, `y`.
+fn crt_scene_position(x: f32, y: f32, width: f32, height: f32) -> (f32, f32) {
+    let (flat_x, flat_y) = (x / width * 2.0 - 1.0, y / height * 2.0 - 1.0);
+    // Drags can leave the window, where the bend would keep growing
+    let (near_x, near_y) = (flat_x.clamp(-1.0, 1.0), flat_y.clamp(-1.0, 1.0));
+    let bent_x = flat_x * (CRT_OVERSCAN + CRT_CURVE[0] * near_y * near_y);
+    let bent_y = flat_y * (CRT_OVERSCAN + CRT_CURVE[1] * near_x * near_x);
+    ((bent_x * 0.5 + 0.5) * width, (bent_y * 0.5 + 0.5) * height)
+}
+
 /// The GPU handles filters need, so they can run without a window.
 #[derive(Clone, Copy)]
 pub(crate) struct Gpu<'a> {
@@ -92,6 +106,8 @@ impl Targets {
 #[derive(Default)]
 pub struct FiltersBrush {
     filter_chains: Vec<runtime::FilterChain>,
+    /// How many of the loaded filters bend the picture like a CRT.
+    crt_bends: usize,
     targets: Option<Targets>,
     framecount: usize,
 }
@@ -100,6 +116,7 @@ impl FiltersBrush {
     #[inline]
     pub fn update_filters(&mut self, ctx: &Context, filters: &[Filter]) {
         self.filter_chains.clear();
+        self.crt_bends = 0;
         self.targets = None;
 
         // Only an sRGB window needs the result copied into it
@@ -127,7 +144,12 @@ impl FiltersBrush {
             let rejected = futures::executor::block_on(scope.pop());
 
             match (chain, rejected) {
-                (Ok(chain), None) => self.filter_chains.push(chain),
+                (Ok(chain), None) => {
+                    self.filter_chains.push(chain);
+                    if builtin::is_crt(filter) {
+                        self.crt_bends += 1;
+                    }
+                }
                 (Ok(_), Some(err)) => {
                     tracing::error!("Failed to load filter {filter}: {err}")
                 }
@@ -136,6 +158,22 @@ impl FiltersBrush {
                 }
             }
         }
+    }
+
+    /// Where the terminal drew what the window shows at `x`, `y`, so clicks land
+    /// on the text under the pointer. Everything is in pixels.
+    pub(crate) fn scene_position(
+        &self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) -> (f32, f32) {
+        if width <= 0.0 || height <= 0.0 {
+            return (x, y);
+        }
+        (0..self.crt_bends)
+            .fold((x, y), |(x, y), _| crt_scene_position(x, y, width, height))
     }
 
     /// The texture to draw the terminal into, or `None` to draw straight to the
@@ -387,6 +425,53 @@ mod tests {
                 .parameter_value(DISPLAY_SCALE_PARAMETER),
             Some(2.0)
         );
+    }
+
+    #[test]
+    fn clicks_follow_the_crt_bend() {
+        let (device, queue) = validating_device();
+        let gpu = Gpu {
+            device: &device,
+            queue: &queue,
+        };
+        let (width, height) = (1920.0, 1080.0);
+        let flat = brush(gpu, &["no-such-filter"]);
+        assert_eq!(flat.scene_position(5.0, 9.0, width, height), (5.0, 9.0));
+
+        let crt = brush(gpu, &["NewPixieCRT"]);
+        let (x, y) = crt.scene_position(960.0, 540.0, width, height);
+        assert!((x - 960.0).abs() < 0.01 && (y - 540.0).abs() < 0.01);
+
+        // The corner of the window shows the glass around the picture
+        let (x, y) = crt.scene_position(0.0, 0.0, width, height);
+        assert!((x + 36.48).abs() < 0.01, "{x}");
+        assert!((y + 31.32).abs() < 0.01, "{y}");
+
+        // A drag far above the window keeps its column
+        let (inside, _) = crt.scene_position(300.0, 0.0, width, height);
+        let (outside, _) = crt.scene_position(300.0, -9000.0, width, height);
+        assert_eq!(inside, outside);
+
+        // Two of them bend twice
+        let twice = brush(gpu, &["newpixiecrt", "newpixiecrt"]);
+        let (x, y) = crt.scene_position(200.0, 100.0, width, height);
+        assert_eq!(
+            twice.scene_position(200.0, 100.0, width, height),
+            crt.scene_position(x, y, width, height)
+        );
+    }
+
+    #[test]
+    fn click_bend_matches_the_crt_shader() {
+        let shader = include_str!("builtin/newpixiecrt/newpixie-crt.slang");
+        let [x, y] = CRT_CURVE;
+        for line in [
+            format!("const vec2 CURVE = vec2({x:.3}, {y:.3});"),
+            format!("const float OVERSCAN = {CRT_OVERSCAN:.3};"),
+            "flat_pos * (OVERSCAN + CURVE * flat_pos.yx * flat_pos.yx)".to_string(),
+        ] {
+            assert!(shader.contains(&line), "{line}");
+        }
     }
 
     #[test]

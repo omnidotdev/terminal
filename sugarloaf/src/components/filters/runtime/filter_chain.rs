@@ -296,7 +296,7 @@ impl FilterChain {
         &mut self,
         input: &wgpu::Texture,
         cmd: &mut wgpu::CommandEncoder,
-        context: &crate::context::Context,
+        gpu: crate::components::filters::Gpu,
     ) {
         if let Some(mut back) = self.history_framebuffers.pop_back() {
             if back.image.size() != input.size() || input.format() != back.image.format()
@@ -306,7 +306,7 @@ impl FilterChain {
                 let _old_back = std::mem::replace(
                     &mut back,
                     OwnedImage::new(
-                        &context.device,
+                        gpu.device,
                         Size {
                             width: size.width,
                             height: size.height,
@@ -317,7 +317,7 @@ impl FilterChain {
                 );
             }
 
-            back.copy_from(cmd, input, &context.device);
+            back.copy_from(cmd, input, gpu.device);
 
             self.history_framebuffers.push_front(back)
         }
@@ -367,6 +367,8 @@ impl FilterChain {
                         ),
                     );
 
+                    // Error scopes only cover the thread they are opened on
+                    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
                     let uniform_bindings =
                         reflection.meta.create_binding_map(|param| param.offset());
 
@@ -385,6 +387,9 @@ impl FilterChain {
                         adapter_info,
                         disable_cache,
                     );
+                    if let Some(err) = futures::executor::block_on(scope.pop()) {
+                        return Err(FilterChainError::RejectedByDevice(err));
+                    }
 
                     Ok(FilterPass {
                         reflection,
@@ -426,7 +431,7 @@ impl FilterChain {
         cmd: &mut wgpu::CommandEncoder,
         frame_count: usize,
         options: Option<&FrameOptionsWgpu>,
-        context: &crate::context::Context,
+        gpu: crate::components::filters::Gpu,
     ) -> error::Result<()> {
         let max = std::cmp::min(self.passes.len(), self.common.config.passes_enabled());
         let passes = &mut self.passes[0..max];
@@ -495,7 +500,7 @@ impl FilterChain {
             &mut self.output_framebuffers,
             &mut self.feedback_framebuffers,
             passes,
-            &context.device,
+            gpu.device,
             Some(&mut |index: usize,
                        pass: &FilterPass,
                        output: &OwnedImage,
@@ -534,7 +539,7 @@ impl FilterChain {
                 &source,
                 &out,
                 QuadType::Offscreen,
-                context,
+                gpu,
             )?;
 
             if target.max_miplevels > 1 && !self.disable_mipmaps {
@@ -544,12 +549,7 @@ impl FilterChain {
                     FilterMode::Nearest,
                 );
 
-                target.generate_mipmaps(
-                    &context.device,
-                    cmd,
-                    &mut self.mipmapper,
-                    &sampler,
-                );
+                target.generate_mipmaps(gpu.device, cmd, &mut self.mipmapper, &sampler);
             }
 
             source = self.common.output_textures[index].clone().unwrap();
@@ -563,7 +563,7 @@ impl FilterChain {
             if !pass.graphics_pipeline.has_format(viewport.output.format) {
                 // need to recompile
                 pass.graphics_pipeline
-                    .recompile(&context.device, viewport.output.format);
+                    .recompile(gpu.device, viewport.output.format);
             }
 
             source.filter_mode = pass.meta.filter;
@@ -586,7 +586,7 @@ impl FilterChain {
                     &source,
                     &out,
                     QuadType::Final,
-                    context,
+                    gpu,
                 )?;
             }
 
@@ -602,11 +602,11 @@ impl FilterChain {
                 &source,
                 &out,
                 QuadType::Final,
-                context,
+                gpu,
             )?;
         }
 
-        self.push_history(&input, cmd, context);
+        self.push_history(&input, cmd, gpu);
         Ok(())
     }
 }

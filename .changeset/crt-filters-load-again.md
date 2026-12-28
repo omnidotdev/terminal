@@ -2,4 +2,4 @@
 "@omnidotdev/terminal": patch
 ---
 
-Turning on a filter, such as the built-in CRT look, no longer crashes the terminal.
+Turning on a filter no longer crashes the terminal, and changing filters in the config takes effect right away. The built-in CRT filter now has visible glow, scanlines, and a curved screen, with brighter colors.

@@ -413,6 +413,16 @@ impl Sugarloaf<'_> {
                 let view = frame
                     .texture
                     .create_view(&wgpu::TextureViewDescriptor::default());
+                // Filters read what the terminal drew, which not every backend
+                // allows for the window itself
+                #[cfg(desktop_platform)]
+                let scene = self.filters_brush.as_mut().and_then(|filters_brush| {
+                    filters_brush.scene_view((&self.ctx).into(), &frame.texture)
+                });
+                #[cfg(not(desktop_platform))]
+                let scene: Option<wgpu::TextureView> = None;
+                let filtered = scene.is_some();
+                let view = scene.unwrap_or(view);
                 if let Some(layer) = &self.graphics.bottom_layer {
                     self.layer_brush
                         .prepare(&mut encoder, &mut self.ctx, &[&layer.data]);
@@ -439,6 +449,9 @@ impl Sugarloaf<'_> {
                 {
                     let load = if let Some(background_color) = self.background_color {
                         wgpu::LoadOp::Clear(background_color)
+                    } else if filtered {
+                        // Unlike the window, the scene still holds the last frame
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
                     } else {
                         wgpu::LoadOp::Load
                     };
@@ -518,10 +531,10 @@ impl Sugarloaf<'_> {
                 #[cfg(desktop_platform)]
                 if let Some(ref mut filters_brush) = self.filters_brush {
                     filters_brush.render(
-                        &self.ctx,
+                        (&self.ctx).into(),
                         &mut encoder,
                         &frame.texture,
-                        &frame.texture,
+                        self.ctx.scale,
                     );
                 }
                 self.ctx.queue.submit(Some(encoder.finish()));

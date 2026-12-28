@@ -352,6 +352,19 @@ impl Sugarloaf<'_> {
         self.state.clean_screen();
     }
 
+    /// Where the terminal drew what the window shows at `x`, `y`, in physical
+    /// pixels. They only differ while a filter bends the picture.
+    #[cfg(desktop_platform)]
+    #[inline]
+    pub fn scene_position(&self, x: f64, y: f64) -> (f64, f64) {
+        let Some(brush) = &self.filters_brush else {
+            return (x, y);
+        };
+        let size = self.window_size();
+        let (x, y) = brush.scene_position(x as f32, y as f32, size.width, size.height);
+        (x.into(), y.into())
+    }
+
     #[inline]
     pub fn window_size(&self) -> SugarloafWindowSize {
         self.ctx.size
@@ -413,6 +426,16 @@ impl Sugarloaf<'_> {
                 let view = frame
                     .texture
                     .create_view(&wgpu::TextureViewDescriptor::default());
+                // Filters read what the terminal drew, which not every backend
+                // allows for the window itself
+                #[cfg(desktop_platform)]
+                let scene = self.filters_brush.as_mut().and_then(|filters_brush| {
+                    filters_brush.scene_view((&self.ctx).into(), &frame.texture)
+                });
+                #[cfg(not(desktop_platform))]
+                let scene: Option<wgpu::TextureView> = None;
+                let filtered = scene.is_some();
+                let view = scene.unwrap_or(view);
                 if let Some(layer) = &self.graphics.bottom_layer {
                     self.layer_brush
                         .prepare(&mut encoder, &mut self.ctx, &[&layer.data]);
@@ -439,6 +462,9 @@ impl Sugarloaf<'_> {
                 {
                     let load = if let Some(background_color) = self.background_color {
                         wgpu::LoadOp::Clear(background_color)
+                    } else if filtered {
+                        // Unlike the window, the scene still holds the last frame
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
                     } else {
                         wgpu::LoadOp::Load
                     };
@@ -518,10 +544,10 @@ impl Sugarloaf<'_> {
                 #[cfg(desktop_platform)]
                 if let Some(ref mut filters_brush) = self.filters_brush {
                     filters_brush.render(
-                        &self.ctx,
+                        (&self.ctx).into(),
                         &mut encoder,
                         &frame.texture,
-                        &frame.texture,
+                        self.ctx.scale,
                     );
                 }
                 self.ctx.queue.submit(Some(encoder.finish()));

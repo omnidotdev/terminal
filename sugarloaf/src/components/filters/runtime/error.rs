@@ -23,6 +23,8 @@ pub enum FilterChainError {
     ShaderReflectError(#[source] Box<ShaderReflectError>),
     #[error("lut loading error")]
     LutLoadError(#[from] ImageError),
+    #[error("the graphics device rejected the shader")]
+    RejectedByDevice(#[source] wgpu::Error),
     #[error("unreachable")]
     Infallible(#[from] std::convert::Infallible),
 }

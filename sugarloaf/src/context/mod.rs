@@ -491,7 +491,7 @@ impl Context<'_> {
     fn get_texture_usage(caps: &wgpu::SurfaceCapabilities) -> wgpu::TextureUsages {
         let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
 
-        // COPY_DST and COPY_SRC are required for FiltersBrush
+        // FiltersBrush copies into sRGB surfaces
         // But some backends like OpenGL might not support COPY_DST and COPY_SRC
         // https://github.com/emilk/egui/pull/3078
 

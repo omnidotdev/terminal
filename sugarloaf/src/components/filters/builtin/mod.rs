@@ -1,7 +1,9 @@
+use super::runtime::error::FilterChainError;
 use librashader::presets::{ParsePresetError, ShaderFeatures, ShaderPreset};
+use librashader_pack::ShaderPresetPack;
 use std::fs;
-use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 macro_rules! resource {
     ($resource:literal) => {
@@ -16,6 +18,7 @@ use std::fmt;
 pub enum LoadError {
     ParseError(ParsePresetError),
     IoError(std::io::Error),
+    Pack(FilterChainError),
 }
 
 impl fmt::Display for LoadError {
@@ -26,6 +29,9 @@ impl fmt::Display for LoadError {
             }
             LoadError::IoError(details) => {
                 write!(f, "File failed: {details}")
+            }
+            LoadError::Pack(details) => {
+                write!(f, "Load failed: {details}")
             }
         }
     }
@@ -46,83 +52,117 @@ impl From<std::io::Error> for LoadError {
     }
 }
 
-const NEWPIXIECRT_ACCUMULATE: &[u8] = resource!("./newpixiecrt/accumulate.slang");
-const NEWPIXIECRT_BLUR_HORIZ: &[u8] = resource!("./newpixiecrt/blur_horiz.slang");
-const NEWPIXIECRT_BLUR_VERT: &[u8] = resource!("./newpixiecrt/blur_vert.slang");
-const NEWPIXIECRT_CRTFRAME: &[u8] = resource!("./newpixiecrt/crtframe.png");
-const NEWPIXIECRT_NEWPIXIECRT: &[u8] = resource!("./newpixiecrt/newpixie-crt.slang");
-const NEWPIXIECRT_NEWPIXIECRTP: &[u8] = resource!("./newpixiecrt/newpixie-crt.slangp");
-
-pub fn newpixiecrt() -> Result<ShaderPreset, LoadError> {
-    let dir_path = Path::new("/tmp/newpixiecrt");
-    if !dir_path.exists() {
-        fs::create_dir_all(dir_path)?;
-    }
-
-    let files = vec![
-        ("accumulate.slang", NEWPIXIECRT_ACCUMULATE),
-        ("blur_horiz.slang", NEWPIXIECRT_BLUR_HORIZ),
-        ("blur_vert.slang", NEWPIXIECRT_BLUR_VERT),
-        ("crtframe.png", NEWPIXIECRT_CRTFRAME),
-        ("newpixie-crt.slang", NEWPIXIECRT_NEWPIXIECRT),
-        ("newpixie-crt.slangp", NEWPIXIECRT_NEWPIXIECRTP),
-    ];
-
-    // Create files in the directory
-    for (filename, content) in files {
-        let file_path = dir_path.join(filename);
-        let mut file = fs::File::create(file_path)?;
-        file.write_all(content)?;
-    }
-
-    match ShaderPreset::try_parse(
-        dir_path.join("newpixie-crt.slangp"),
-        ShaderFeatures::NONE,
-    ) {
-        Ok(preset) => Ok(preset),
-        Err(err) => Err(LoadError::ParseError(err)),
+impl From<ParsePresetError> for LoadError {
+    fn from(err: ParsePresetError) -> Self {
+        LoadError::ParseError(err)
     }
 }
 
-const FUBAXVR_CHROMATIC: &[u8] = resource!("./fubax_vr/Chromatic.slang");
-const FUBAXVR_FILMIC_SHARPEN: &[u8] = resource!("./fubax_vr/FilmicSharpen.slang");
-const FUBAXVR_FUBAXVRP: &[u8] = resource!("./fubax_vr/fubax_vr.slangp");
-const FUBAXVR_FUBAXVR_PARAMS: &[u8] = resource!("./fubax_vr/fubax_vr_params.inc");
-const FUBAXVR_FUBAXVR_SHARED_FUNCS: &[u8] =
-    resource!("./fubax_vr/fubax_vr_shared_funcs.inc");
-const FUBAXVR_NOSE: &[u8] = resource!("./fubax_vr/nose.png");
-const FUBAXVR_STOCK: &[u8] = resource!("./fubax_vr/stock.slang");
-const FUBAXVR_VR: &[u8] = resource!("./fubax_vr/VR.slang");
-const FUBAXVR_VR_NOSE: &[u8] = resource!("./fubax_vr/VR_nose.slang");
+type File = (&'static str, &'static [u8]);
 
-pub fn fubaxvr() -> Result<ShaderPreset, LoadError> {
-    let dir_path = Path::new("/tmp/fubax_vr");
-    if !dir_path.exists() {
-        fs::create_dir_all(dir_path)?;
+const NEWPIXIECRT: &[File] = &[
+    ("glow.slang", resource!("./newpixiecrt/glow.slang")),
+    (
+        "blur_horiz.slang",
+        resource!("./newpixiecrt/blur_horiz.slang"),
+    ),
+    (
+        "blur_vert.slang",
+        resource!("./newpixiecrt/blur_vert.slang"),
+    ),
+    (
+        "newpixie-crt.slang",
+        resource!("./newpixiecrt/newpixie-crt.slang"),
+    ),
+    (
+        "newpixie-crt.slangp",
+        resource!("./newpixiecrt/newpixie-crt.slangp"),
+    ),
+];
+
+const FUBAXVR: &[File] = &[
+    ("Chromatic.slang", resource!("./fubax_vr/Chromatic.slang")),
+    (
+        "FilmicSharpen.slang",
+        resource!("./fubax_vr/FilmicSharpen.slang"),
+    ),
+    ("fubax_vr.slangp", resource!("./fubax_vr/fubax_vr.slangp")),
+    (
+        "fubax_vr_params.inc",
+        resource!("./fubax_vr/fubax_vr_params.inc"),
+    ),
+    (
+        "fubax_vr_shared_funcs.inc",
+        resource!("./fubax_vr/fubax_vr_shared_funcs.inc"),
+    ),
+    ("nose.png", resource!("./fubax_vr/nose.png")),
+    ("stock.slang", resource!("./fubax_vr/stock.slang")),
+    ("VR.slang", resource!("./fubax_vr/VR.slang")),
+    ("VR_nose.slang", resource!("./fubax_vr/VR_nose.slang")),
+];
+
+/// Whether a filter name from the config is the built-in curved CRT.
+pub fn is_crt(filter: &str) -> bool {
+    filter.eq_ignore_ascii_case("newpixiecrt")
+}
+
+/// Load the built-in filter with this name, or `None` if there is no such filter.
+pub fn load(name: &str) -> Option<Result<ShaderPresetPack, LoadError>> {
+    match name {
+        "newpixiecrt" => Some(load_files(NEWPIXIECRT, "newpixie-crt.slangp")),
+        "fubax_vr" => Some(load_files(FUBAXVR, "fubax_vr.slangp")),
+        _ => None,
+    }
+}
+
+/// The preset parser only reads from disk, so the files are written to a
+/// private directory that is removed once everything is in memory.
+fn load_files(files: &[File], preset: &str) -> Result<ShaderPresetPack, LoadError> {
+    let dir = ScratchDir::new()?;
+    for (name, content) in files {
+        fs::write(dir.path().join(name), content)?;
+    }
+    let preset = ShaderPreset::try_parse(dir.path().join(preset), ShaderFeatures::NONE)?;
+    ShaderPresetPack::load_from_preset(preset).map_err(LoadError::Pack)
+}
+
+/// A new directory in the system temp folder, deleted on drop.
+pub(super) struct ScratchDir(PathBuf);
+
+impl ScratchDir {
+    pub(super) fn new() -> std::io::Result<Self> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+
+        let mut attempts = 0;
+        loop {
+            let path = std::env::temp_dir().join(format!(
+                "omni-terminal-filter-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            // Fails if the path exists, so nobody else can plant files in it
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::AlreadyExists
+                        && attempts < 64 =>
+                {
+                    attempts += 1;
+                }
+                Err(err) => return Err(err),
+            }
+        }
     }
 
-    let files = vec![
-        ("Chromatic.slang", FUBAXVR_CHROMATIC),
-        ("FilmicSharpen.slang", FUBAXVR_FILMIC_SHARPEN),
-        ("fubax_vr.slangp", FUBAXVR_FUBAXVRP),
-        ("fubax_vr_params.inc", FUBAXVR_FUBAXVR_PARAMS),
-        ("fubax_vr_shared_funcs.inc", FUBAXVR_FUBAXVR_SHARED_FUNCS),
-        ("nose.png", FUBAXVR_NOSE),
-        ("stock.slang", FUBAXVR_STOCK),
-        ("VR.slang", FUBAXVR_VR),
-        ("VR_nose.slang", FUBAXVR_VR_NOSE),
-    ];
-
-    // Create files in the directory
-    for (filename, content) in files {
-        let file_path = dir_path.join(filename);
-        let mut file = fs::File::create(file_path)?;
-        file.write_all(content)?;
+    pub(super) fn path(&self) -> &Path {
+        &self.0
     }
+}
 
-    match ShaderPreset::try_parse(dir_path.join("fubax_vr.slangp"), ShaderFeatures::NONE)
-    {
-        Ok(preset) => Ok(preset),
-        Err(err) => Err(LoadError::ParseError(err)),
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        if let Err(err) = fs::remove_dir_all(&self.0) {
+            tracing::debug!("Failed to remove {}: {err}", self.0.display());
+        }
     }
 }

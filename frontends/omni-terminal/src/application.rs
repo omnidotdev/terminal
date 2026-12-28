@@ -443,6 +443,9 @@ impl ApplicationHandler<EventPayload> for Application<'_> {
                     } else {
                         route.clear_errors();
                     }
+
+                    // An idle terminal would keep showing the old settings
+                    route.request_redraw();
                 }
             }
             TerminalEventType::Terminal(TerminalEvent::Exit) => {
@@ -1141,6 +1144,8 @@ impl ApplicationHandler<EventPayload> for Application<'_> {
 
                     route.window.is_macos_deadzone = false;
                 }
+
+                let (x, y) = route.window.screen.sugarloaf.scene_position(x, y);
 
                 if has_selection && (lmb_pressed || rmb_pressed) {
                     route.window.screen.update_selection_scrolling(y);

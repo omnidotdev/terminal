@@ -304,7 +304,9 @@ pub fn default_config_file_content() -> String {
 #       will be done like enable font ligatures or emoji support.
 #       For more information please check the docs.
 #
-# • filters: A list of paths to RetroArch slang shaders. Might not work with OpenGL.
+# • filters: Effects drawn over the whole window, applied in order.
+#   - Built in: "newpixiecrt" (CRT screen) and "fubax_vr" (side by side VR lenses)
+#   - Or the full path to a RetroArch slang preset (.slangp)
 #
 # Example:
 # [renderer]

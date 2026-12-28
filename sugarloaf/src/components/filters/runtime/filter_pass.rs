@@ -113,7 +113,7 @@ impl FilterPass {
         source: &InputImage,
         output: &RenderTarget<WgpuOutputView>,
         vbo_type: QuadType,
-        context: &crate::context::Context,
+        gpu: crate::components::filters::Gpu,
     ) -> error::Result<()> {
         let mut main_heap = FastHashMap::default();
         let mut sampler_heap = FastHashMap::default();
@@ -130,7 +130,7 @@ impl FilterPass {
             source,
             &mut main_heap,
             &mut sampler_heap,
-            context,
+            gpu,
         );
 
         let mut main_heap_array = Vec::with_capacity(main_heap.len() + 1);
@@ -174,13 +174,13 @@ impl FilterPass {
             }
         }
 
-        let main_bind_group = context.device.create_bind_group(&BindGroupDescriptor {
+        let main_bind_group = gpu.device.create_bind_group(&BindGroupDescriptor {
             label: Some("main bind group"),
             layout: &self.graphics_pipeline.layout.main_bind_group_layout,
             entries: &main_heap_array,
         });
 
-        let sampler_bind_group = context.device.create_bind_group(&BindGroupDescriptor {
+        let sampler_bind_group = gpu.device.create_bind_group(&BindGroupDescriptor {
             label: Some("sampler bind group"),
             layout: &self.graphics_pipeline.layout.sampler_bind_group_layout,
             entries: &sampler_heap_array,
@@ -210,10 +210,10 @@ impl FilterPass {
         source: &InputImage,
         main_heap: &'a mut FastHashMap<u32, WgpuArcBinding<wgpu::TextureView>>,
         sampler_heap: &'a mut FastHashMap<u32, WgpuArcBinding<wgpu::Sampler>>,
-        context: &crate::context::Context,
+        gpu: crate::components::filters::Gpu,
     ) {
         Self::bind_semantics(
-            &context.device,
+            gpu.device,
             &parent.samplers,
             &mut self.uniform_storage,
             &mut (main_heap, sampler_heap),
@@ -245,8 +245,8 @@ impl FilterPass {
         );
 
         // flush to buffers
-        self.uniform_storage.inner_ubo().flush(&context.queue);
-        self.uniform_storage.inner_push().flush(&context.queue);
+        self.uniform_storage.inner_ubo().flush(gpu.queue);
+        self.uniform_storage.inner_push().flush(gpu.queue);
     }
 }
 

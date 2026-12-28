@@ -1,5 +1,5 @@
 mod builtin;
-// mod runtime;
+mod runtime;
 
 use crate::context::Context;
 use librashader::{
@@ -13,7 +13,7 @@ pub type Filter = String;
 /// A brush for applying RetroArch filters.
 #[derive(Default)]
 pub struct FiltersBrush {
-    filter_chains: Vec<librashader::runtime::wgpu::FilterChain>,
+    filter_chains: Vec<runtime::FilterChain>,
     filter_intermediates: Vec<Arc<wgpu::Texture>>,
     framecount: usize,
 }
@@ -54,25 +54,29 @@ impl FiltersBrush {
 
                     match builtin_filter() {
                         Ok(shader_preset) => {
-                            match librashader::runtime::wgpu::FilterChain::load_from_preset(
+                            match runtime::FilterChain::load_from_preset(
                                 shader_preset,
                                 &ctx.device,
                                 &ctx.queue,
                                 None,
                             ) {
                                 Ok(f) => self.filter_chains.push(f),
-                                Err(e) => tracing::error!("Failed to load builtin filter {}: {}", configured_filter, e),
+                                Err(e) => tracing::error!(
+                                    "Failed to load builtin filter {}: {}",
+                                    configured_filter,
+                                    e
+                                ),
                             }
-                        },
+                        }
                         Err(e) => {
                             tracing::error!("Failed to build shader preset from builtin filter {}: {}", configured_filter, e)
-                        },
+                        }
                     }
                 }
                 _ => {
                     tracing::debug!("Loading filter {}", filter);
 
-                    match librashader::runtime::wgpu::FilterChain::load_from_path(
+                    match runtime::FilterChain::load_from_path(
                         filter,
                         ShaderFeatures::NONE,
                         &ctx.device,
@@ -198,26 +202,66 @@ impl FiltersBrush {
 
             let dst_texture_view =
                 filter_dst_texture.create_view(&wgpu::TextureViewDescriptor::default());
-            let dst_output_view =
-                librashader::runtime::wgpu::WgpuOutputView::new_from_raw(
-                    &dst_texture_view,
-                    view_size,
-                    ctx.format,
-                );
+            let dst_output_view = runtime::WgpuOutputView::new_from_raw(
+                &dst_texture_view,
+                view_size,
+                ctx.format,
+            );
             let dst_viewport =
                 Viewport::new_render_target_sized_origin(dst_output_view, None).unwrap();
 
             // Framecount should be added forever (upstream: raphamorim/rio#753)
             self.framecount = self.framecount.wrapping_add(1);
             if let Err(err) = filter.frame(
-                &filter_src_texture,
+                filter_src_texture,
                 &dst_viewport,
                 encoder,
                 self.framecount,
                 None,
+                ctx,
             ) {
                 tracing::error!("Filter rendering failed: {err}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A device that validates every call but draws nothing, so this runs without a GPU
+    fn validating_device() -> (wgpu::Device, wgpu::Queue) {
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::NOOP,
+            backend_options: wgpu::BackendOptions {
+                noop: wgpu::NoopBackendOptions { enable: true },
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let adapter = futures::executor::block_on(
+            instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
+        )
+        .unwrap();
+        futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: wgpu::Features::ADDRESS_MODE_CLAMP_TO_BORDER,
+            ..Default::default()
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn builtin_filters_build_valid_pipelines() {
+        let (device, queue) = validating_device();
+        for preset in [builtin::newpixiecrt(), builtin::fubaxvr()] {
+            runtime::FilterChain::load_from_preset(
+                preset.unwrap(),
+                &device,
+                &queue,
+                None,
+            )
+            .unwrap();
         }
     }
 }

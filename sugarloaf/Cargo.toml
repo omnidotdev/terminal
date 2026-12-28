@@ -58,6 +58,13 @@ thiserror = "2.0.18"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 librashader = { version = "0.10.1", default-features = false, features = ["runtime-wgpu", "stable", "presets"] }
+librashader-cache = "0.10.1"
+librashader-common = { version = "0.10.1", features = ["wgpu"] }
+librashader-pack = "0.10.1"
+librashader-preprocess = "0.10.1"
+librashader-presets = "0.10.1"
+librashader-reflect = { version = "0.10.1", default-features = false, features = ["wgsl"] }
+librashader-runtime = "0.10.1"
 font-kit = "0.14.3"
 walkdir = "2.5.0"
 
@@ -74,6 +81,7 @@ ttf-parser = { version = "0.25.1", default-features = false, features = ["std", 
 fontconfig-parser = { version = "0.5.8", default-features = false }
 
 [dev-dependencies]
+wgpu = { workspace = true, features = ["noop"] }
 terminal-window = { workspace = true }
 png = "0.18.1"
 deflate = "1.0.0"

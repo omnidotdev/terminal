@@ -80,37 +80,18 @@ const NEWPIXIECRT: &[File] = &[
     ),
 ];
 
-const FUBAXVR: &[File] = &[
-    ("Chromatic.slang", resource!("./fubax_vr/Chromatic.slang")),
-    (
-        "FilmicSharpen.slang",
-        resource!("./fubax_vr/FilmicSharpen.slang"),
-    ),
-    ("fubax_vr.slangp", resource!("./fubax_vr/fubax_vr.slangp")),
-    (
-        "fubax_vr_params.inc",
-        resource!("./fubax_vr/fubax_vr_params.inc"),
-    ),
-    (
-        "fubax_vr_shared_funcs.inc",
-        resource!("./fubax_vr/fubax_vr_shared_funcs.inc"),
-    ),
-    ("nose.png", resource!("./fubax_vr/nose.png")),
-    ("stock.slang", resource!("./fubax_vr/stock.slang")),
-    ("VR.slang", resource!("./fubax_vr/VR.slang")),
-    ("VR_nose.slang", resource!("./fubax_vr/VR_nose.slang")),
+const VR: &[File] = &[
+    ("vr.slang", resource!("./vr/vr.slang")),
+    ("vr.slangp", resource!("./vr/vr.slangp")),
+    ("stereo.slangp", resource!("./vr/stereo.slangp")),
 ];
-
-/// Whether a filter name from the config is the built-in curved CRT.
-pub fn is_crt(filter: &str) -> bool {
-    filter.eq_ignore_ascii_case("newpixiecrt")
-}
 
 /// Load the built-in filter with this name, or `None` if there is no such filter.
 pub fn load(name: &str) -> Option<Result<ShaderPresetPack, LoadError>> {
     match name {
         "newpixiecrt" => Some(load_files(NEWPIXIECRT, "newpixie-crt.slangp")),
-        "fubax_vr" => Some(load_files(FUBAXVR, "fubax_vr.slangp")),
+        "stereo" => Some(load_files(VR, "stereo.slangp")),
+        "vr" => Some(load_files(VR, "vr.slangp")),
         _ => None,
     }
 }

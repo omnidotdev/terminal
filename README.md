@@ -9,13 +9,6 @@
 
 **Omni Terminal** is a GPU-accelerated terminal emulator built to run everywhere.
 
-> [!NOTE]
-> Omni Terminal was originally forked from [Rio Terminal](https://github.com/raphamorim/rio)
-> by [Raphael Amorim](https://github.com/raphamorim), licensed under Apache 2.0.
-> We are grateful for his foundational work. Please consider
-> [sponsoring him](https://github.com/sponsors/raphamorim) to support his
-> continued open source contributions.
-
 ## Platforms
 
 | Platform | Status |
@@ -72,4 +65,4 @@ See Omni's [contributing docs](https://docs.omni.dev/contributing/overview).
 
 ## License
 
-The code in this repository is licensed under Apache 2.0, &copy; [Omni LLC](https://omni.dev). See [LICENSE.md](LICENSE.md) for more information.
+Omni Terminal is licensed under Apache 2.0, &copy; [Omni LLC](https://omni.dev). See [LICENSE.md](LICENSE.md) for more information. It began as a fork of [Rio Terminal](https://github.com/raphamorim/rio) by Raphael Amorim. See [NOTICE.md](NOTICE.md) for full credits.

@@ -30,6 +30,60 @@ fn crt_scene_position(x: f32, y: f32, width: f32, height: f32) -> (f32, f32) {
     ((bent_x * 0.5 + 0.5) * width, (bent_y * 0.5 + 0.5) * height)
 }
 
+/// How `stereo` and `vr` place the terminal, kept in step with `vr.slang`.
+const EYE_MARGIN: f32 = 1.025;
+const EYE_DEPTH: f32 = 0.006;
+const EYE_BOW: f32 = 0.012;
+const EYE_BEND: [f32; 2] = [0.28, 0.10];
+const EYE_REACH: f32 = 1.22;
+
+/// Where the terminal drew what either eye of a side by side filter shows at
+/// `x`, `y`.
+fn eye_scene_position(x: f32, y: f32, width: f32, height: f32, lens: bool) -> (f32, f32) {
+    let half = width * 0.5;
+    let (eye, x) = if x < half { (1.0, x) } else { (-1.0, x - half) };
+    // Drags can leave the window, where the bend would keep growing
+    let mut pos_x = (x / half * 2.0 - 1.0).clamp(-1.0, 1.0);
+    let mut pos_y = (y / height * 2.0 - 1.0).clamp(-1.0, 1.0);
+    if lens {
+        let short = half.min(height);
+        let (round_x, round_y) = (pos_x * half / short, pos_y * height / short);
+        let r2 = round_x * round_x + round_y * round_y;
+        let bend = (1.0 + EYE_BEND[0] * r2 + EYE_BEND[1] * r2 * r2) / EYE_REACH;
+        pos_x = round_x * bend;
+        pos_y = round_y * bend * width / height;
+    }
+    pos_x = pos_x * EYE_MARGIN - eye * (EYE_DEPTH + EYE_BOW * pos_x * pos_x);
+    ((pos_x * 0.5 + 0.5) * width, (pos_y * 0.5 + 0.5) * height)
+}
+
+/// Built-in filters that move the picture, which clicks have to follow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Warp {
+    Crt,
+    Stereo,
+    Vr,
+}
+
+impl Warp {
+    fn of(filter: &str) -> Option<Self> {
+        match filter.to_lowercase().as_str() {
+            "newpixiecrt" => Some(Self::Crt),
+            "stereo" => Some(Self::Stereo),
+            "vr" => Some(Self::Vr),
+            _ => None,
+        }
+    }
+
+    fn scene_position(self, x: f32, y: f32, width: f32, height: f32) -> (f32, f32) {
+        match self {
+            Self::Crt => crt_scene_position(x, y, width, height),
+            Self::Stereo => eye_scene_position(x, y, width, height, false),
+            Self::Vr => eye_scene_position(x, y, width, height, true),
+        }
+    }
+}
+
 /// The GPU handles filters need, so they can run without a window.
 #[derive(Clone, Copy)]
 pub(crate) struct Gpu<'a> {
@@ -106,8 +160,8 @@ impl Targets {
 #[derive(Default)]
 pub struct FiltersBrush {
     filter_chains: Vec<runtime::FilterChain>,
-    /// How many of the loaded filters bend the picture like a CRT.
-    crt_bends: usize,
+    /// How the loaded filters move the picture, in the order they run.
+    warps: Vec<Warp>,
     targets: Option<Targets>,
     framecount: usize,
 }
@@ -116,7 +170,7 @@ impl FiltersBrush {
     #[inline]
     pub fn update_filters(&mut self, ctx: &Context, filters: &[Filter]) {
         self.filter_chains.clear();
-        self.crt_bends = 0;
+        self.warps.clear();
         self.targets = None;
 
         // Only an sRGB window needs the result copied into it
@@ -146,9 +200,7 @@ impl FiltersBrush {
             match (chain, rejected) {
                 (Ok(chain), None) => {
                     self.filter_chains.push(chain);
-                    if builtin::is_crt(filter) {
-                        self.crt_bends += 1;
-                    }
+                    self.warps.extend(Warp::of(filter));
                 }
                 (Ok(_), Some(err)) => {
                     tracing::error!("Failed to load filter {filter}: {err}")
@@ -172,8 +224,10 @@ impl FiltersBrush {
         if width <= 0.0 || height <= 0.0 {
             return (x, y);
         }
-        (0..self.crt_bends)
-            .fold((x, y), |(x, y), _| crt_scene_position(x, y, width, height))
+        // The last filter is the one on screen, so undo it first
+        self.warps.iter().rev().fold((x, y), |(x, y), warp| {
+            warp.scene_position(x, y, width, height)
+        })
     }
 
     /// The texture to draw the terminal into, or `None` to draw straight to the
@@ -376,7 +430,7 @@ mod tests {
     #[test]
     fn builtin_filters_build_valid_pipelines() {
         let (device, queue) = validating_device();
-        for name in ["newpixiecrt", "fubax_vr"] {
+        for name in ["newpixiecrt", "stereo", "vr"] {
             let pack = builtin::load(name).unwrap().unwrap();
             runtime::FilterChain::load_from_pack(pack, &device, &queue, None).unwrap();
         }
@@ -391,8 +445,9 @@ mod tests {
         };
         for names in [
             &["newpixiecrt"][..],
-            &["newpixiecrt", "fubax_vr"],
-            &["fubax_vr", "NewPixieCRT", "newpixiecrt"],
+            &["newpixiecrt", "vr"],
+            &["stereo"],
+            &["vr", "NewPixieCRT", "newpixiecrt"],
         ] {
             let mut brush = brush(gpu, names);
             assert_eq!(brush.filter_chains.len(), names.len());
@@ -469,6 +524,67 @@ mod tests {
             format!("const vec2 CURVE = vec2({x:.3}, {y:.3});"),
             format!("const float OVERSCAN = {CRT_OVERSCAN:.3};"),
             "flat_pos * (OVERSCAN + CURVE * flat_pos.yx * flat_pos.yx)".to_string(),
+        ] {
+            assert!(shader.contains(&line), "{line}");
+        }
+    }
+
+    #[test]
+    fn clicks_work_in_either_eye() {
+        let (width, height) = (1920.0, 1080.0);
+        for warp in [Warp::Stereo, Warp::Vr] {
+            // The middle of each half shows the middle of the terminal
+            for x in [480.0, 1440.0] {
+                let (x, y) = warp.scene_position(x, 540.0, width, height);
+                assert!((x - 960.0).abs() < 8.0, "{warp:?} {x}");
+                assert!((y - 540.0).abs() < 0.01, "{warp:?} {y}");
+            }
+            // The eyes see the same spot from slightly different angles
+            let (left, _) = warp.scene_position(200.0, 540.0, width, height);
+            let (right, _) = warp.scene_position(1160.0, 540.0, width, height);
+            assert!(left < right && right - left < 40.0, "{warp:?}");
+
+            // Neither eye loses the first or last column
+            for (start, end) in [(0.0, 959.0), (960.0, 1919.0)] {
+                let (first, _) = warp.scene_position(start, 540.0, width, height);
+                let (last, _) = warp.scene_position(end, 540.0, width, height);
+                assert!(
+                    first <= 0.0 && last >= width - 1.0,
+                    "{warp:?} {first} {last}"
+                );
+            }
+        }
+        // Without lenses each half is the whole terminal squeezed
+        let (_, y) = Warp::Stereo.scene_position(100.0, 77.0, width, height);
+        assert!((y - 77.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn clicks_undo_the_last_filter_first() {
+        let (device, queue) = validating_device();
+        let gpu = Gpu {
+            device: &device,
+            queue: &queue,
+        };
+        let (width, height) = (1920.0, 1080.0);
+        let both = brush(gpu, &["newpixiecrt", "stereo"]);
+        let (x, y) = Warp::Stereo.scene_position(100.0, 80.0, width, height);
+        assert_eq!(
+            both.scene_position(100.0, 80.0, width, height),
+            Warp::Crt.scene_position(x, y, width, height)
+        );
+    }
+
+    #[test]
+    fn eye_positions_match_the_shader() {
+        let shader = include_str!("builtin/vr/vr.slang");
+        let [near, far] = EYE_BEND;
+        for line in [
+            format!("const float MARGIN = {EYE_MARGIN:.3};"),
+            format!("const float DEPTH = {EYE_DEPTH:.3};"),
+            format!("const float BOW = {EYE_BOW:.3};"),
+            format!("const vec2 BEND = vec2({near:.2}, {far:.2});"),
+            format!("const float REACH = {EYE_REACH:.2};"),
         ] {
             assert!(shader.contains(&line), "{line}");
         }

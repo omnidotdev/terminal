@@ -305,7 +305,8 @@ pub fn default_config_file_content() -> String {
 #       For more information please check the docs.
 #
 # • filters: Effects drawn over the whole window, applied in order.
-#   - Built in: "newpixiecrt" (CRT screen) and "fubax_vr" (side by side VR lenses)
+#   - Built in: "newpixiecrt" (CRT screen), "stereo" (side by side 3D for
+#     headsets and 3D displays), and "vr" (same, for viewers with simple lenses)
 #   - Or the full path to a RetroArch slang preset (.slangp)
 #
 # Example:

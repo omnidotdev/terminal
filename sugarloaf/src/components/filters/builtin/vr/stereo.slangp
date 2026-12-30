@@ -1,0 +1,9 @@
+shaders = 1
+
+shader0 = vr.slang
+scale_type0 = viewport
+filter_linear0 = true
+wrap_mode0 = clamp_to_edge
+
+parameters = "lens"
+lens = 0.0

@@ -1,5 +1,13 @@
 # Omni Terminal
 
+## 0.4.7
+
+### Patch Changes
+
+- [#97](https://github.com/omnidotdev/terminal/pull/97) [`7351c41`](https://github.com/omnidotdev/terminal/commit/7351c4160943095c012eacb1ba489bbac6ba02c5) Thanks [@coopbri](https://github.com/coopbri)! - Turning on a filter no longer crashes the terminal, and changing filters in the config takes effect right away. The built-in CRT filter now has visible glow, scanlines, brighter colors, and a curved screen, with clicks landing on the text under the pointer.
+
+- [#101](https://github.com/omnidotdev/terminal/pull/101) [`e900332`](https://github.com/omnidotdev/terminal/commit/e90033286e7c6cae94e3b963286d51250cc934f9) Thanks [@coopbri](https://github.com/coopbri)! - Two new filters show the terminal side by side in 3D: `stereo` for headsets and 3D displays, and `vr` for phone-style viewers with simple lenses. They replace `fubax_vr`.
+
 ## 0.4.6
 
 ### Patch Changes

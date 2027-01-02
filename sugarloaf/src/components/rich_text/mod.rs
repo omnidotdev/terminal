@@ -793,13 +793,15 @@ impl RichTextBrush {
                     if !is_dimensions_only {
                         if let Some(graphic) = run.span.media {
                             if !last_rendered_graphic.contains(&graphic.id) {
-                                let offset_x = graphic.offset_x as f32;
-                                let offset_y = graphic.offset_y as f32;
+                                let (pos_x, pos_y) = graphic_origin(
+                                    (run_x, py),
+                                    (graphic.offset_x, graphic.offset_y),
+                                );
 
                                 let graphic_render_request = GraphicRenderRequest {
                                     id: graphic.id,
-                                    pos_x: run_x - offset_x,
-                                    pos_y: py - ascent - offset_y,
+                                    pos_x,
+                                    pos_y,
                                     width: None,
                                     height: None,
                                 };
@@ -946,6 +948,28 @@ impl RichTextBrush {
             let vertex_count = self.vertices.len() as u32;
             rpass.draw(0..vertex_count, 0..1);
         }
+    }
+}
+
+/// Top left corner of an image, given the top left corner of the cell that
+/// holds part of it and how far into the image that cell starts.
+#[inline]
+fn graphic_origin(cell: (f32, f32), offset: (u16, u16)) -> (f32, f32) {
+    (cell.0 - offset.0 as f32, cell.1 - offset.1 as f32)
+}
+
+#[cfg(test)]
+mod graphic_origin_tests {
+    use super::graphic_origin;
+
+    #[test]
+    fn starts_at_the_top_of_its_first_cell() {
+        assert_eq!(graphic_origin((20.0, 60.0), (0, 0)), (20.0, 60.0));
+    }
+
+    #[test]
+    fn stays_put_when_its_first_cells_are_scrolled_off() {
+        assert_eq!(graphic_origin((20.0, 0.0), (10, 40)), (10.0, -40.0));
     }
 }
 

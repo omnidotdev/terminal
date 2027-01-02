@@ -692,6 +692,9 @@ impl<U: EventListener> Crosswords<U> {
         let num_cols = size.columns();
         let num_lines = size.screen_lines();
 
+        // Cells can change size while the grid keeps its rows and columns
+        self.graphics.resize(&size);
+
         if old_cols == num_cols && old_lines == num_lines {
             info!("Crosswords::resize dimensions unchanged");
             return;
@@ -735,9 +738,6 @@ impl<U: EventListener> Crosswords<U> {
 
         // Resize damage information.
         self.damage.resize(num_lines);
-
-        // Update size information for graphics.
-        self.graphics.resize(&size);
     }
 
     /// Toggle the vi mode.

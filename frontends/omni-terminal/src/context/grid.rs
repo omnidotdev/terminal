@@ -2027,8 +2027,9 @@ impl Dimensions for ContextDimension {
         self.dimension.width
     }
 
+    // Includes line spacing, so images take up as many rows as they cover
     fn square_height(&self) -> f32 {
-        self.dimension.height
+        self.dimension.height * self.line_height
     }
 }
 
@@ -7170,5 +7171,23 @@ pub mod test {
             (new_panel3_width - initial_panel3_width - move_amount).abs() < 1.0,
             "Panel 3 should expand by approximately the move amount"
         );
+    }
+
+    #[test]
+    fn square_height_includes_line_spacing() {
+        let dimension = ContextDimension::build(
+            800.0,
+            600.0,
+            SugarDimensions {
+                scale: 1.0,
+                width: 10.0,
+                height: 20.0,
+            },
+            1.5,
+            Delta::default(),
+        );
+
+        assert_eq!(dimension.square_height(), 30.0);
+        assert_eq!(dimension.square_width(), 10.0);
     }
 }

@@ -1,5 +1,11 @@
 # Omni Terminal
 
+## 0.4.9
+
+### Patch Changes
+
+- [#104](https://github.com/omnidotdev/terminal/pull/104) [`6f9748b`](https://github.com/omnidotdev/terminal/commit/6f9748b24c3a94daf389ff11c7f051bf628f7cc0) Thanks [@coopbri](https://github.com/coopbri)! - Updated the libraries the terminal is built on to versions with known security problems fixed.
+
 ## 0.4.8
 
 ### Patch Changes

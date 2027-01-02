@@ -4,6 +4,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      aur_only:
+        description: Only publish the current version to the AUR
+        type: boolean
+        default: false
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
@@ -15,6 +20,7 @@ permissions:
 jobs:
   release:
     name: Handle release
+    if: ${{ !inputs.aur_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -104,7 +110,7 @@ jobs:
   build:
     name: Build (${{ matrix.name }})
     needs: release
-    if: needs.release.outputs.published == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.aur_only)
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -243,7 +249,7 @@ jobs:
   package-macos:
     name: Package macOS universal binary
     needs: [release, build]
-    if: needs.release.outputs.published == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.aur_only)
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -317,7 +323,7 @@ jobs:
   publish:
     name: Create GitHub Release
     needs: [release, build, package-macos]
-    if: needs.release.outputs.published == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.aur_only)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -397,13 +403,30 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Casks/omni-terminal.rb
-          git commit -m "chore: update omni-terminal to v${VERSION}"
+          git diff --cached --quiet || git commit -m "chore: update omni-terminal to v${VERSION}"
           git push
+
+  # Separate job, so a rejected AUR push can be retried without touching the
+  # release. Running the workflow by hand with aur_only publishes just this
+  aur:
+    name: Publish to AUR
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || inputs.aur_only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Get version
+        id: version
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
       - name: Publish to AUR
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         if: env.AUR_SSH_PRIVATE_KEY != ''
         run: |
+          set -euo pipefail
           VERSION="${{ steps.version.outputs.version }}"
 
           mkdir -p ~/.ssh
@@ -414,21 +437,39 @@ jobs:
             IdentityFile ~/.ssh/aur
             User aur
           SSH
-          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          # The key Arch publishes, pinned so an unanswered scan cannot break this
+          echo "aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN" >> ~/.ssh/known_hosts
+
+          # The AUR sometimes drops or refuses a valid login for a moment
+          retry() {
+            local attempt
+            for attempt in 1 2 3 4 5 6; do
+              "$@" && return 0
+              echo "Attempt ${attempt} failed: $*"
+              [[ $attempt -lt 6 ]] && sleep $((attempt * 15))
+            done
+            return 1
+          }
+
+          # Clears what a dropped attempt left, so the next one can clone
+          clone_aur() {
+            rm -rf "$1"
+            git clone "ssh://aur@aur.archlinux.org/$1.git" "$1"
+          }
 
           publish_aur() {
             local pkg="$1"
-            git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "${pkg}" 2>/dev/null || {
-              mkdir "${pkg}" && cd "${pkg}" && git init && git remote add origin "ssh://aur@aur.archlinux.org/${pkg}.git" && cd ..
-            }
+            retry clone_aur "${pkg}"
             cd "${pkg}"
             cp "../misc/packaging/aur/${pkg}/PKGBUILD" .
             sed -i "s/^pkgver=.*/pkgver=${VERSION}/" PKGBUILD
             # Compute checksums for source URLs (replaces updpkgsums)
             local -a checksums=()
+            local sum
             while IFS= read -r src; do
               local url="${src#*::}"
-              checksums+=("$(curl -fsSL "$url" | sha256sum | awk '{print $1}')")
+              sum=$(curl -fsSL --retry 5 "$url" | sha256sum | awk '{print $1}')
+              checksums+=("$sum")
             done < <(bash -c "source PKGBUILD 2>/dev/null; printf '%s\n' \"\${source[@]}\"")
 
             # Update sha256sums in PKGBUILD
@@ -465,7 +506,7 @@ jobs:
             git config user.email "team@omni.dev"
             git add PKGBUILD .SRCINFO
             git diff --cached --quiet || git commit -m "Update to v${VERSION}"
-            git push origin master
+            retry git push origin HEAD:master
             cd ..
           }
 

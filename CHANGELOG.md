@@ -1,5 +1,11 @@
 # Omni Terminal
 
+## 0.4.8
+
+### Patch Changes
+
+- [#102](https://github.com/omnidotdev/terminal/pull/102) [`a8fecbb`](https://github.com/omnidotdev/terminal/commit/a8fecbb2a1690e7c63fef91916ace46cfc1273c8) Thanks [@coopbri](https://github.com/coopbri)! - Images in the terminal now start on their own line instead of covering the command above, and no longer leave a large gap below when `line-height` is raised.
+
 ## 0.4.7
 
 ### Patch Changes
